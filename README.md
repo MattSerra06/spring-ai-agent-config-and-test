@@ -2,7 +2,10 @@
 
 Un seul projet Maven sous Java 27, Spring Boot 4.2.0, Spring AI 2.1.0 et
 [Spring AI Agent 0.8.0](https://github.com/spring-projects-experimental/spring-ai-agent).
-Le chat et l’atelier utilisent OpenAI. Le modèle par défaut est `gpt-4.1-mini`.
+Le chat et l’atelier utilisent OpenAI. [GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra) est le modèle par défaut pour les exercices.
+Sélectionnez [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) pour les tâches importantes.
+Dans le chat, ce choix reste actif jusqu’au changement de conversation ou d’agent et ne modifie pas le profil enregistré.
+Dans l’atelier, le même modèle traite les deux variantes.
 
 ## Lancer en local
 
@@ -24,7 +27,7 @@ Ne réattribuez pas un nom de compte, car il identifie aussi son historique sur 
 - [Conversations](http://127.0.0.1:8090/chat.html) — sélectionnez un projet et un agent. Envoyez un message ou cliquez sur **Créer** pour ajouter vos instructions, choisir un modèle et restreindre les compétences. **Modifier** met à jour la personnalisation pour les prochains messages, y compris dans les conversations reprises.
 - [Atelier](http://127.0.0.1:8090/) — comparez l’agent officiel et un brouillon sur un même exemple. Le contrôle recherche le texte attendu en respectant la casse. Changer d’agent ou recharger la page abandonne le brouillon. Les comparaisons restent hors de l’historique.
 
-`OPENAI_MODEL` remplace le modèle par défaut. `OPENAI_MODELS` définit les modèles proposés aux agents personnels, séparés par des virgules, par exemple `gpt-4.1-mini,gpt-4.1`. Utilisez uniquement des modèles accessibles avec votre clé et compatibles avec les outils.
+`OPENAI_MODEL` remplace le modèle par défaut. `OPENAI_MODELS` définit les modèles proposés dans les menus, séparés par des virgules, par exemple `gpt-6.1-terra,gpt-6.3-astra`. Utilisez uniquement des modèles accessibles avec votre clé et compatibles avec les outils.
 
 ## Catalogue dans le monorepo
 

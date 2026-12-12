@@ -50,7 +50,7 @@ class ChatTests {
                         new ChatResponse(List.of(new Generation(new AssistantMessage(text)))));
             }
         };
-        chat = new ChatController(new AgentService(model), catalog, store, mapper, List.of("test"));
+        chat = new ChatController(new AgentService(model), catalog, store, mapper, List.of("test", "gpt-6.3-astra"));
     }
 
     @Test
@@ -58,7 +58,7 @@ class ChatTests {
         var profile = chat.save(alice, new ChatStore.Profile(null, "dev/revue", "Privé",
                 "Réponds en espagnol", "test", List.of("checklist")));
         var response = new MockHttpServletResponse();
-        var request = new ChatController.Request("Salut", "dev/revue", profile.id(), null);
+        var request = new ChatController.Request("Salut", "dev/revue", profile.id(), null, null);
         chat.chat(alice, request, response);
         assertThat(response.getContentAsString()).containsSubsequence(
                 "\"delta\":\"Bon\"", "\"delta\":\"jour\"", "\"answer\":\"Bonjour\"");
@@ -68,11 +68,14 @@ class ChatTests {
         assertThatThrownBy(() -> chat.save(bob, profile)).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> chat.history(bob, id)).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> chat.chat(bob, request, response)).isInstanceOf(ResponseStatusException.class);
-        var next = new ChatController.Request("Suite", "dev/revue", profile.id(), id);
+        var next = new ChatController.Request("Suite", "dev/revue", profile.id(), id, "gpt-6.3-astra");
         assertThatThrownBy(() -> chat.chat(bob, next, response)).isInstanceOf(ResponseStatusException.class);
         chat.chat(alice, next, new MockHttpServletResponse());
         assertThat(chat.history(alice, id)).hasSize(2);
         assertThat(prompts).hasSize(2);
+        assertThat(prompts.getFirst().getOptions().getModel()).isEqualTo("test");
+        assertThat(prompts.getLast().getOptions().getModel()).isEqualTo("gpt-6.3-astra");
+        assertThat(chat.agents(alice).getFirst().model()).isEqualTo("test");
         assertThat(prompts.getLast().getSystemMessage().getText()).contains("checklist", "espagnol");
         assertThat(prompts.getLast().getInstructions()).extracting(m -> m.getText())
                 .endsWith("Salut", "Bonjour", "Suite");

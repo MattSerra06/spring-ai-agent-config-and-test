@@ -1,3 +1,11 @@
+export function populateModels(select, models) {
+  const names = {
+    'gpt-6.1-terra': 'GPT-6.1 Terra · Exercices',
+    'gpt-6.3-astra': 'GPT-6.3 Astra · Tâches importantes'
+  };
+  for (const model of models) select.add(new Option(names[model] ?? model, model));
+}
+
 export function selectBase(bases) {
   const params = new URLSearchParams(location.search);
   const base = bases.includes(params.get('base')) ? params.get('base') : 'bureau/synthese';

@@ -30,9 +30,9 @@ class AgentService {
 
     record Reply(String answer, List<String> loadedSkills) {}
 
-    Reply run(AgentConfig config, String message) {
+    Reply run(AgentConfig config, String message, String modelName) {
         var tools = new SkillTools(config.skills());
-        var result = ChatClientAgent.of(client(config.systemPrompt(), tools, null)).result(message);
+        var result = ChatClientAgent.of(client(config.systemPrompt(), tools, modelName)).result(message);
         return new Reply(result.output(), List.copyOf(tools.loaded));
     }
 
@@ -54,7 +54,7 @@ class AgentService {
     }
 
     Reply stream(AgentConfig config, ChatStore.Profile profile, List<ChatStore.Turn> history,
-                 String question, TextSink sink) throws IOException, InterruptedException {
+                 String question, String modelName, TextSink sink) throws IOException, InterruptedException {
         var skills = new TreeMap<>(config.skills());
         String system = config.systemPrompt();
         if (profile != null) {
@@ -62,7 +62,7 @@ class AgentService {
             system += "\nPréférences utilisateur, sous réserve des règles précédentes :\n" + profile.instructions();
         }
         var tools = new SkillTools(skills);
-        var client = client(system, tools, profile == null ? null : profile.model());
+        var client = client(system, tools, modelName);
         var agent = ChatClientAgent.builder(client).promptInput().build();
         var messages = new ArrayList<Message>();
         for (var turn : history.subList(Math.max(0, history.size() - 20), history.size())) {

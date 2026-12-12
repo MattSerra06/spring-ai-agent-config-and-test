@@ -73,7 +73,7 @@ class ChatController {
         return store.history(user.getName(), id);
     }
 
-    record Request(String message, String base, UUID agentId, UUID conversationId) {}
+    record Request(String message, String base, UUID agentId, UUID conversationId, String model) {}
 
     @PostMapping(value = "/chat/stream", produces = "application/x-ndjson")
     void chat(Principal user, @RequestBody Request request, HttpServletResponse response) throws IOException {
@@ -94,13 +94,20 @@ class ChatController {
         }
         var profile = chat.agentId() == null ? null : store.agent(owner, chat.agentId());
         var config = catalog.get(chat.baseKey());
-        if (profile != null && (!profile.base().equals(chat.baseKey()) || !models.contains(profile.model()))) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Modèle indisponible");
+        if (profile != null && !profile.base().equals(chat.baseKey())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        String model = request.model();
+        if (model == null && profile != null) {
+            model = profile.model();
+        }
+        if (model != null && !models.contains(model)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Modèle indisponible");
         }
         List<Turn> history = request.conversationId() == null ? List.of() : store.history(owner, chat.id());
         response.setContentType("application/x-ndjson");
         try {
-            var reply = agent.stream(config, profile, history, message,
+            var reply = agent.stream(config, profile, history, message, model,
                     delta -> write(response, Map.of("delta", delta)));
             store.append(owner, chat, history.size(), new Turn(message, reply.answer()));
             write(response, Map.of("conversationId", chat.id(), "answer", reply.answer(),

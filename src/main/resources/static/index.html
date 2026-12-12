@@ -25,6 +25,7 @@
     <section>
       <div class="grid"><label>Projet<select id="project"></select></label>
     <label>Agent du projet<select id="template"></select></label></div>
+      <label>Modèle pour les deux réponses<select id="model"></select></label>
       <div class="grid" id="editors">
         <label>Prompt système · brouillon<textarea id="promptText" rows="6" required></textarea></label>
       </div>
@@ -39,13 +40,14 @@
   </div>
 </main>
 <script type="module">
-  import {selectBase} from './catalog.js';
+  import {populateModels, selectBase} from './catalog.js';
   const select = id => document.getElementById(id);
   const form = document.querySelector('form');
   const submit = form.querySelector('[type=submit]');
   const fields = new Map();
-  const {csrf, bases} = await (await fetch("/api/session")).json();
+  const {csrf, bases, models} = await (await fetch("/api/session")).json();
   const base = selectBase(bases);
+  populateModels(select('model'), models);
   const examples = {
     'bureau/redaction': ['Rédige un e-mail pour reporter la réunion de jeudi au vendredi à 14 h.', 'Objet'],
     'dev/revue': ['Relis ce code Java : int premier(int[] valeurs) { return valeurs[0]; }', 'test'],
@@ -79,7 +81,7 @@
     output.textContent = 'Test en cours…';
     try {
       const response = await fetch('/api/' + route, {
-        method: 'POST', headers: {'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json'}, body: JSON.stringify({base, ...payload})
+        method: 'POST', headers: {'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json'}, body: JSON.stringify({base, model: select('model').value, ...payload})
       });
       if (!response.ok) throw new Error();
       const {answer, loadedSkills} = await response.json();

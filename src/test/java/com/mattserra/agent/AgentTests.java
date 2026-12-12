@@ -43,7 +43,9 @@ class AgentTests {
                 return new ChatResponse(List.of(new Generation(reply)));
             }
         };
-        var controller = new AgentController(new AgentService(model), new AgentCatalog(new PathMatchingResourcePatternResolver()));
+        var controller = new AgentController(new AgentService(model),
+                new AgentCatalog(new PathMatchingResourcePatternResolver()),
+                List.of("gpt-6.1-terra", "gpt-6.3-astra"));
         return MockMvcBuilders.standaloneSetup(controller).build();
     }
 
@@ -51,7 +53,7 @@ class AgentTests {
     void draftOnlyAffectsOneRunIncludingItsToolCalls() throws Exception {
         var api = api();
         api.perform(post("/api/playground").contentType("application/json").content("""
-                {"message":"Résume {texte}", "draft":{
+                {"message":"Résume {texte}", "model":"gpt-6.3-astra", "draft":{
                     "systemPrompt":"Test {format}", "skills":{"resume":"Une phrase."}}}
                 """))
                 .andExpect(status().isOk())
@@ -59,11 +61,12 @@ class AgentTests {
                 .andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.containsString("Une phrase.")));
 
         api.perform(post("/api/chat").contentType("application/json").content("""
-                {"message":"Résume {texte}", "draft":{"systemPrompt":"Ignorer"}}
+                {"message":"Résume {texte}", "model":"gpt-6.3-astra", "draft":{"systemPrompt":"Ignorer"}}
                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.containsString("En bref")));
         assertThat(prompts).hasSize(4);
+        assertThat(prompts).allSatisfy(p -> assertThat(p.getOptions().getModel()).isEqualTo("gpt-6.3-astra"));
         assertThat(prompts.getFirst().getUserMessage().getText()).isEqualTo("Résume {texte}");
         assertThat(prompts.getFirst().getSystemMessage().getText()).startsWith("Test {format}");
         assertThat(prompts.getLast().getSystemMessage().getText()).contains("francophone").doesNotContain("Test", "Ignorer");
@@ -76,6 +79,10 @@ class AgentTests {
                 .andExpect(status().isBadRequest());
         api.perform(post("/api/playground").contentType("application/json").content("""
                 {"message":"Test", "draft":{"systemPrompt":"Test", "skills":{"../secret":"Test"}}}
+                """))
+                .andExpect(status().isBadRequest());
+        api.perform(post("/api/chat").contentType("application/json").content("""
+                {"message":"Test", "model":"unknown"}
                 """))
                 .andExpect(status().isBadRequest());
         assertThat(prompts).isEmpty();

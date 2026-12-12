@@ -1,4 +1,4 @@
-import {selectBase} from './catalog.js';
+import {populateModels, selectBase} from './catalog.js';
 const el = id => document.getElementById(id);
 const dialog = document.querySelector('dialog');
 const agent = el('agent');
@@ -27,6 +27,8 @@ function show(text, type = '') {
 function reset(id = null) {
   current = id;
   el('edit').disabled = !agent.value;
+  const preferred = agents.find(a => a.id === agent.value)?.model;
+  el('replyModel').value = session.models.includes(preferred) ? preferred : session.models[0];
   el('thread').replaceChildren();
   el('message').value = '';
   el('status').textContent = '';
@@ -116,7 +118,7 @@ el('chat').onsubmit = event => {
     show(message, 'question');
     const reply = show('');
     el('status').textContent = 'Réponse en cours…';
-    const response = await api('chat/stream', {base, message, agentId: agent.value || null, conversationId: current});
+    const response = await api('chat/stream', {base, message, model: el('replyModel').value, agentId: agent.value || null, conversationId: current});
     let buffer = '';
     for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
       const lines = (buffer + chunk).split('\n');
@@ -144,7 +146,8 @@ await busy(async () => {
   session = await (await api('session')).json();
   base = selectBase(session.bases);
   el('user').textContent = session.user;
-  for (const model of session.models) el('model').add(new Option(model, model));
+  populateModels(el('model'), session.models);
+  populateModels(el('replyModel'), session.models);
   const config = await (await api('config?base=' + base)).json();
   for (const name of Object.keys(config.skills)) {
     const label = document.createElement('label');
