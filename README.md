@@ -1,49 +1,63 @@
-# Spring AI — Agent Config and Test
+# Spring AI — Agents par projet
 
-Comparez la réponse de l’agent officiel à celle d’un brouillon sur un même message.
-Cette application locale utilise Java 27, Spring Boot 4.2.0, Spring AI 2.1.0 et
-[Spring AI Agent 0.8.0](https://github.com/spring-projects-experimental/spring-ai-agent) (expérimental).
+Un seul projet Maven sous Java 27, Spring Boot 4.2.0, Spring AI 2.1.0 et
+[Spring AI Agent 0.8.0](https://github.com/spring-projects-experimental/spring-ai-agent).
+Le chat et l’atelier utilisent OpenAI. Le modèle par défaut est `gpt-4.1-mini`.
 
-## Démarrage
+## Lancer en local
 
-Avec un JDK 27 et Maven 3.9, lancez les tests sans clé API.
+Avec le JDK 27 et Maven 3.9, lancez `mvn verify` pour tester sans clé API.
+Pour démarrer l’application dans Bash, saisissez la clé et un mot de passe local.
 
-```sh
-mvn test
+```bash
+read -rsp 'Clé OpenAI : ' OPENAI_API_KEY && echo
+read -rsp 'Mot de passe local : ' APP_USERS_LOCAL && echo
+export OPENAI_API_KEY APP_USERS_LOCAL
+mvn spring-boot:run
 ```
 
-Pour interroger OpenAI, définissez `OPENAI_API_KEY` dans votre environnement, puis lancez
-`mvn spring-boot:run`. Le modèle par défaut est `gpt-4.1-mini` (variable `OPENAI_MODEL`).
+Connectez-vous avec le nom **local** et le mot de passe choisi.
+Pour ajouter des comptes, définissez par exemple `APP_USERS_ALICE` et
+`APP_USERS_BOB` avant le démarrage. Chacun possède ses agents et ses conversations.
+Ne réattribuez pas un nom de compte, car il identifie aussi son historique sur disque.
 
-Ouvrez [l’atelier local](http://127.0.0.1:8090). Remplacez le contenu de la compétence
-`resume` par « Commence par le titre Synthèse et réponds en une phrase. ».
-Gardez le critère « En bref » et cliquez sur **Comparer les réponses**.
-Chaque panneau affiche les compétences chargées et indique si la réponse contient le
-texte attendu, en respectant la casse. Le résultat dépend du modèle.
+- [Conversations](http://127.0.0.1:8090/chat.html) — sélectionnez un projet et un agent. Envoyez un message ou cliquez sur **Créer** pour ajouter vos instructions, choisir un modèle et restreindre les compétences. **Modifier** met à jour la personnalisation pour les prochains messages, y compris dans les conversations reprises.
+- [Atelier](http://127.0.0.1:8090/) — comparez l’agent officiel et un brouillon sur un même exemple. Le contrôle recherche le texte attendu en respectant la casse. Changer d’agent ou recharger la page abandonne le brouillon. Les comparaisons restent hors de l’historique.
 
-Chaque comparaison lance deux exécutions, potentiellement plusieurs appels facturés
-si le modèle utilise les outils. Les messages et les instructions sont envoyés à OpenAI.
-Le brouillon disparaît au rechargement de la page.
+`OPENAI_MODEL` remplace le modèle par défaut. `OPENAI_MODELS` définit les modèles proposés aux agents personnels, séparés par des virgules, par exemple `gpt-4.1-mini,gpt-4.1`. Utilisez uniquement des modèles accessibles avec votre clé et compatibles avec les outils.
 
-## Fonctionnement
+## Catalogue dans le monorepo
 
-- `GET /api/config` retourne le [prompt](src/main/resources/system-prompt.md) et les [compétences](src/main/resources/skills) chargés au démarrage.
-- `POST /api/chat` exécute un `ChatClientAgent` avec la configuration officielle.
-- `POST /api/playground` prend le même message et un champ `draft` au format de `GET /api/config`. Seuls les textes peuvent changer. L’outil `load_skill` lit le catalogue en mémoire de cette requête.
+| Projet | Agent | Exemple |
+| --- | --- | --- |
+| bureau | [synthese](src/main/resources/projects/bureau/agents/synthese) | Résumer un compte rendu en trois puces |
+| bureau | [redaction](src/main/resources/projects/bureau/agents/redaction) | Proposer un e-mail de report de réunion |
+| dev | [revue](src/main/resources/projects/dev/agents/revue) | Vérifier les cas limites d’une méthode Java |
+| dev | [explication](src/main/resources/projects/dev/agents/explication) | Expliquer un extrait de code sans outil |
 
-```sh
-curl -X POST http://127.0.0.1:8090/api/chat \
-  -H 'Content-Type: application/json' \
-  -d '{"message":"Résume ce texte. La livraison est prévue le 20 juin."}'
+Pour ajouter un agent officiel, créez ce dossier avec des noms en minuscules ASCII, chiffres ou tirets.
+
+```text
+src/main/resources/projects/<projet>/agents/<agent>/
+├── system-prompt.md
+└── skills/<competence>/SKILL.md
 ```
 
-Pour conserver une modification, éditez les fichiers Markdown puis redémarrez
-l’application. Pour ajouter une compétence, créez `src/main/resources/skills/<nom>/SKILL.md`
-et précisez dans le prompt quand la charger.
+Seul le prompt est obligatoire. Précisez quand appeler `load_skill` et avec quel nom.
+Relancez `mvn clean spring-boot:run` après une modification. Le catalogue est chargé au
+démarrage, sans dépôt externe ni GitHub App. Conservez `bureau/synthese`, l’agent par défaut.
+Tous les comptes peuvent utiliser les projets de démonstration.
 
-Cette première version est locale, sans authentification ni historique. Les deux variantes
-partagent le même fournisseur et le même quota. Les campagnes en base, le juge LLM,
-l’isolation en production et la publication Git automatisée restent à l’état de proposition.
+## Données et appels
+
+- Les personnalisations et les échanges terminés sont stockés dans H2, sous `./data/`, hors Git. Le fichier local n’est pas chiffré. Protégez son accès et utilisez le même répertoire de lancement après redémarrage.
+- Les messages, le prompt, les préférences et jusqu’aux 20 derniers échanges sont envoyés à OpenAI. Une comparaison lance deux exécutions. Les outils peuvent entraîner des appels supplémentaires facturés. La clé reste côté serveur.
+- `GET /api/session` fournit les agents officiels, les modèles et le jeton à transmettre dans `X-CSRF-TOKEN` pour les POST de la même session. `GET /api/config?base=dev/revue` lit un agent officiel. `POST /api/chat` et `POST /api/playground` servent aux comparaisons synchrones.
+- `GET /api/agents` et `POST /api/agents` listent et enregistrent les personnalisations. `GET /api/conversations` liste les conversations et `GET /api/conversations/{id}` restitue leurs échanges.
+- `POST /api/chat/stream` accepte par exemple `{"base":"dev/revue","message":"Relis cette méthode…"}`. Ajoutez `agentId` pour utiliser une personnalisation ou `conversationId` pour reprendre un fil. Chaque ligne JSON contient un fragment `delta`, puis une dernière ligne donne la réponse complète, les compétences chargées et l’identifiant de conversation. En cas d’échec, vérifiez la présence du résultat final avant de considérer la réponse comme enregistrée.
+
+L’application écoute sur 127.0.0.1. L’isolation de production, les campagnes d’évaluation,
+le juge LLM et la publication Git automatisée restent à l’état de proposition.
 
 ## Documentation
 

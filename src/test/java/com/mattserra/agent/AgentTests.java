@@ -43,7 +43,7 @@ class AgentTests {
                 return new ChatResponse(List.of(new Generation(reply)));
             }
         };
-        var controller = new AgentController(new AgentService(model), new PathMatchingResourcePatternResolver());
+        var controller = new AgentController(new AgentService(model), new AgentCatalog(new PathMatchingResourcePatternResolver()));
         return MockMvcBuilders.standaloneSetup(controller).build();
     }
 

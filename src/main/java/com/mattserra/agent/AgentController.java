@@ -1,8 +1,5 @@
 package com.mattserra.agent;
 
-import java.io.IOException;
-
-import org.springframework.core.io.support.ResourcePatternResolver;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -11,29 +8,29 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api")
 class AgentController {
     private final AgentService agent;
-    private final AgentConfig official;
+    private final AgentCatalog catalog;
 
-    AgentController(AgentService agent, ResourcePatternResolver resolver) throws IOException {
+    AgentController(AgentService agent, AgentCatalog catalog) {
         this.agent = agent;
-        this.official = AgentConfig.load(resolver);
+        this.catalog = catalog;
     }
 
-    record Chat(String message) {}
-    record Trial(String message, AgentConfig draft) {}
+    record Chat(String message, String base) {}
+    record Trial(String message, AgentConfig draft, String base) {}
 
     @GetMapping("/config")
-    AgentConfig config() {
-        return official;
+    AgentConfig config(@RequestParam(required = false) String base) {
+        return catalog.get(base);
     }
 
     @PostMapping("/chat")
     AgentService.Reply chat(@RequestBody Chat request) {
-        return agent.run(official, requireMessage(request.message()));
+        return agent.run(catalog.get(request.base()), requireMessage(request.message()));
     }
 
     @PostMapping("/playground")
     AgentService.Reply playground(@RequestBody Trial request) {
-        if (request.draft() == null || !request.draft().skills().keySet().equals(official.skills().keySet())) {
+        if (request.draft() == null || !request.draft().skills().keySet().equals(catalog.get(request.base()).skills().keySet())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Catalogue de compétences invalide.");
         }
         return agent.run(request.draft(), requireMessage(request.message()));

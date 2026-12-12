@@ -13,7 +13,7 @@
   section, article { background: white; border: 1px solid #d5e0dc; padding: 20px; border-radius: 14px; margin-top: 20px }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px }
   label { font-weight: 600; display: block }
-  textarea, input { display: block; font: 15px/1.5 system-ui; margin: 8px 0 16px; border: 1px solid #b9cbc6; padding: 10px; border-radius: 8px; width: 100%; resize: vertical; color: inherit }
+  select, textarea, input { display: block; font: 15px/1.5 system-ui; margin: 8px 0 16px; border: 1px solid #b9cbc6; padding: 10px; border-radius: 8px; width: 100%; resize: vertical; color: inherit }
   button { font: 600 15px system-ui; cursor: pointer; background: #086558; border: 0; padding: 12px 18px; border-radius: 8px; color: white }
   button:disabled { opacity: .5 }
   button[type=reset] { color: #086558; background: transparent }
@@ -21,8 +21,10 @@
 </style>
 <main>
   <form>
-    <header><h1>Atelier Spring AI</h1><button type="reset">Réinitialiser</button></header>
+    <header><h1>Atelier Spring AI</h1><a id="switch" href="/chat.html">Mes conversations</a><button type="reset">Réinitialiser</button></header>
     <section>
+      <div class="grid"><label>Projet<select id="project"></select></label>
+    <label>Agent du projet<select id="template"></select></label></div>
       <div class="grid" id="editors">
         <label>Prompt système · brouillon<textarea id="promptText" rows="6" required></textarea></label>
       </div>
@@ -37,12 +39,23 @@
   </div>
 </main>
 <script type="module">
+  import {selectBase} from './catalog.js';
   const select = id => document.getElementById(id);
   const form = document.querySelector('form');
   const submit = form.querySelector('[type=submit]');
   const fields = new Map();
+  const {csrf, bases} = await (await fetch("/api/session")).json();
+  const base = selectBase(bases);
+  const examples = {
+    'bureau/redaction': ['Rédige un e-mail pour reporter la réunion de jeudi au vendredi à 14 h.', 'Objet'],
+    'dev/revue': ['Relis ce code Java : int premier(int[] valeurs) { return valeurs[0]; }', 'test'],
+    'dev/explication': ['Explique cette expression Java : noms.stream().sorted().toList()', 'liste']
+  };
+  if (examples[base]) {
+    [select('message').defaultValue, select('expected').defaultValue] = examples[base];
+  }
   try {
-    const config = await (await fetch('/api/config')).json();
+    const config = await (await fetch('/api/config?base=' + base)).json();
     select('promptText').defaultValue = config.systemPrompt;
     for (const [name, text] of Object.entries(config.skills)) {
       const label = document.createElement('label');
@@ -66,7 +79,7 @@
     output.textContent = 'Test en cours…';
     try {
       const response = await fetch('/api/' + route, {
-        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)
+        method: 'POST', headers: {'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json'}, body: JSON.stringify({base, ...payload})
       });
       if (!response.ok) throw new Error();
       const {answer, loadedSkills} = await response.json();
@@ -87,6 +100,8 @@
     await Promise.all([run('chat', {message}, expected), run('playground', {message, draft}, expected)]);
     for (const field of form.elements) field.disabled = false;
   };
-  form.onreset = () => document.querySelectorAll('output').forEach(out => out.textContent = 'En attente du test');
+  form.onreset = () => {
+    document.querySelectorAll('output').forEach(out => out.textContent = 'En attente du test');
+  };
 </script>
 </html>
