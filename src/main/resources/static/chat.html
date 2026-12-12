@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conversations · Spring AI</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: auto; max-width: 1100px; padding: 4vh 3%; background: #f3f6f5; color: #172f30; font: 16px/1.5 system-ui }
+  header, footer { display: flex; align-items: center; gap: 16px; flex-wrap: wrap }
+  header strong { margin-right: auto; font-size: 21px }
+  a, small { color: #086558 }
+  main { display: grid; grid-template-columns: 280px 1fr; gap: 18px; margin-top: 20px }
+  article, aside, dialog { background: white; border: 1px solid #d5e0dc; padding: 18px; border-radius: 14px; min-width: 0 }
+  dialog { width: min(94%, 520px); color: inherit }
+  dialog::backdrop { background: #10252560 }
+  label, h2 { font-size: 16px; font-weight: 600 }
+  input:not([type=checkbox]), select, textarea { display: block; font: inherit; margin: 6px 0 12px; border: 1px solid #b9cbc6; padding: 10px; border-radius: 8px; width: 100%; color: inherit; resize: vertical }
+  button { cursor: pointer; font: 600 14px system-ui; background: #086558; border: 0; padding: 11px 15px; border-radius: 8px; color: white }
+  button.light, #list button { color: #18574f; background: #edf5f2 }
+  button:disabled { opacity: .5 }
+  #list { max-height: 45vh; overflow: auto }
+  #list button { display: block; width: 100%; text-align: left; margin: 5px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  #list .active { background: #cae9dd }
+  #thread { height: 48vh; overflow: auto; padding: 8px 0 }
+  p { margin: 4px 0 18px; white-space: pre-wrap; overflow-wrap: anywhere }
+  .question { background: #e7f4ef; border-radius: 12px; padding: 12px; margin-left: 12% }
+  #status { color: #9c4220 }
+  @media(max-width: 730px) { main { grid-template-columns: 1fr } #list { max-height: 110px } }
+</style>
+<header><strong>Mes conversations</strong><a id="switch" href="/">Atelier</a><span id="user"></span><a href="/logout">Déconnexion</a></header>
+<main>
+  <aside>
+    <label>Projet<select id="project"></select></label>
+    <label>Agent du projet<select id="template"></select></label>
+    <label>Personnalisation<select id="agent"></select></label>
+    <footer><button id="create">Créer</button><button class="light" id="edit">Modifier</button></footer>
+    <h2>Historique</h2>
+    <button id="new" class="light">＋ Nouvelle conversation</button>
+    <nav id="list"></nav>
+  </aside>
+  <article>
+    <div id="thread"></div>
+    <form id="chat">
+      <label>Modèle de réponse<select id="replyModel"></select></label>
+      <label>Message<textarea id="message" rows="3" required placeholder="Posez une question…"></textarea></label>
+      <footer><button>Envoyer</button><small id="status" role="status"></small></footer>
+    </form>
+  </article>
+</main>
+<dialog>
+  <form id="profile">
+    <label>Nom<input id="name" maxlength="100" required></label>
+    <label>Instructions supplémentaires<textarea id="instructions" rows="4" maxlength="10000"></textarea></label>
+    <label>Modèle<select id="model"></select></label>
+    <h2>Compétences autorisées</h2>
+    <div id="skills"></div>
+    <p id="error" role="alert"></p>
+    <footer><button>Enregistrer</button><button type="button" class="light" id="cancel">Annuler</button></footer>
+  </form>
+</dialog>
+<script type="module" src="chat.js"></script>
+</html>

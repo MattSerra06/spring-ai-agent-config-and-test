@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atelier Spring AI</title>
+<style>
+  * { box-sizing: border-box }
+  body { max-width: 1000px; margin: auto; padding: 5vh 4%; background: #f3f6f5; color: #172f30; font: 16px/1.5 system-ui }
+  header, footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap }
+  h1 { margin: 0; font-size: clamp(26px, 4vw, 36px); letter-spacing: -.04em }
+  h2 { font-size: 18px; margin: 0 }
+  small { color: #416761 }
+  section, article { background: white; border: 1px solid #d5e0dc; padding: 20px; border-radius: 14px; margin-top: 20px }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px }
+  label { font-weight: 600; display: block }
+  select, textarea, input { display: block; font: 15px/1.5 system-ui; margin: 8px 0 16px; border: 1px solid #b9cbc6; padding: 10px; border-radius: 8px; width: 100%; resize: vertical; color: inherit }
+  button { font: 600 15px system-ui; cursor: pointer; background: #086558; border: 0; padding: 12px 18px; border-radius: 8px; color: white }
+  button:disabled { opacity: .5 }
+  button[type=reset] { color: #086558; background: transparent }
+  output { display: block; white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 12px }
+</style>
+<main>
+  <form>
+    <header><h1>Atelier Spring AI</h1><a id="switch" href="/chat.html">Mes conversations</a><button type="reset">Réinitialiser</button></header>
+    <section>
+      <div class="grid"><label>Projet<select id="project"></select></label>
+    <label>Agent du projet<select id="template"></select></label></div>
+      <label>Modèle pour les deux réponses<select id="model"></select></label>
+      <div class="grid" id="editors">
+        <label>Prompt système · brouillon<textarea id="promptText" rows="6" required></textarea></label>
+      </div>
+      <label>Message de test<textarea id="message" rows="2" required>Résume ce texte : le 12 juin, l’équipe a livré 3 nouvelles fonctions. La prochaine livraison est prévue le 20 juin.</textarea></label>
+      <label>Texte attendu (facultatif)<input id="expected" value="En bref"></label>
+      <footer><small id="notice">Chargement…</small><button type="submit" disabled>Comparer les réponses</button></footer>
+    </section>
+  </form>
+  <div class="grid" aria-live="polite">
+    <article><h2>Version officielle</h2><output id="chat">En attente du test</output></article>
+    <article><h2>Brouillon</h2><output id="playground">En attente du test</output></article>
+  </div>
+</main>
+<script type="module">
+  import {populateModels, selectBase} from './catalog.js';
+  const select = id => document.getElementById(id);
+  const form = document.querySelector('form');
+  const submit = form.querySelector('[type=submit]');
+  const fields = new Map();
+  const {csrf, bases, models} = await (await fetch("/api/session")).json();
+  const base = selectBase(bases);
+  populateModels(select('model'), models);
+  const examples = {
+    'bureau/redaction': ['Rédige un e-mail pour reporter la réunion de jeudi au vendredi à 14 h.', 'Objet'],
+    'dev/revue': ['Relis ce code Java : int premier(int[] valeurs) { return valeurs[0]; }', 'test'],
+    'dev/explication': ['Explique cette expression Java : noms.stream().sorted().toList()', 'liste']
+  };
+  if (examples[base]) {
+    [select('message').defaultValue, select('expected').defaultValue] = examples[base];
+  }
+  try {
+    const config = await (await fetch('/api/config?base=' + base)).json();
+    select('promptText').defaultValue = config.systemPrompt;
+    for (const [name, text] of Object.entries(config.skills)) {
+      const label = document.createElement('label');
+      label.textContent = 'Compétence · ' + name;
+      const field = document.createElement('textarea');
+      field.rows = 6;
+      field.required = true;
+      field.defaultValue = text;
+      fields.set(name, field);
+      label.append(field);
+      select('editors').append(label);
+    }
+    select('notice').textContent = 'Deux exécutions de l’agent. Le brouillon reste temporaire.';
+    submit.disabled = false;
+  } catch {
+    select('notice').textContent = 'Configuration indisponible. Rechargez la page.';
+  }
+
+  async function run(route, payload, expected) {
+    const output = select(route);
+    output.textContent = 'Test en cours…';
+    try {
+      const response = await fetch('/api/' + route, {
+        method: 'POST', headers: {'X-CSRF-TOKEN': csrf, 'Content-Type': 'application/json'}, body: JSON.stringify({base, model: select('model').value, ...payload})
+      });
+      if (!response.ok) throw new Error();
+      const {answer, loadedSkills} = await response.json();
+      const verdict = expected ? (answer.includes(expected) ? '✓ Texte trouvé' : '✗ Texte absent') : '';
+      output.textContent = [verdict, 'Compétences : ' + (loadedSkills.join(', ') || 'aucune'), '', answer].join('\n');
+    } catch {
+      output.textContent = 'Échec du test. Vérifiez les champs et les journaux du serveur.';
+    }
+  }
+
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const message = select('message').value;
+    const expected = select('expected').value.trim();
+    const skills = Object.fromEntries([...fields].map(([name, field]) => [name, field.value]));
+    const draft = {systemPrompt: select('promptText').value, skills};
+    for (const field of form.elements) field.disabled = true;
+    await Promise.all([run('chat', {message}, expected), run('playground', {message, draft}, expected)]);
+    for (const field of form.elements) field.disabled = false;
+  };
+  form.onreset = () => {
+    document.querySelectorAll('output').forEach(out => out.textContent = 'En attente du test');
+  };
+</script>
+</html>
