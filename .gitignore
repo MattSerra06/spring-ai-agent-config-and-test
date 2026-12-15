@@ -1,0 +1,16 @@
+node_modules/
+.angular/
+dist/
+target/
+.studio/
+*.dpapi
+.idea/
+.vscode/
+*.iml
+*.log
+.env
+.env.*
+!.env.example
+test-results/
+playwright-report/
+.DS_Store

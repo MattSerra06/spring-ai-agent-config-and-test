@@ -1,0 +1,102 @@
+@let activity = run();
+<div class="panel-top row">
+  <strong>Activité</strong>
+  @if (activity.running()) {
+    <span class="live">En direct</span>
+  }
+  <button
+    class="right"
+    aria-label="Fermer l’activité"
+    (click)="closePanel.emit()"
+  >
+    <i icon="X"></i>
+  </button>
+</div>
+<div class="participants" role="group" aria-label="Agents appelés">
+  @for (c of activity.calls(); track c.call) {
+    <button
+      class="participant"
+      [class.child]="!c.root"
+      [class.selected]="activity.focus()?.call === c.call"
+      [attr.aria-pressed]="activity.focus()?.call === c.call"
+      (click)="activity.selected.set(c.call)"
+    >
+      <span class="symbol" [attr.data-icon]="c.icon"
+        ><i [icon]="c.icon"></i
+      ></span>
+      <span class="identity"
+        ><b>{{ c.name }}</b
+        ><small>{{
+          c.root ? "Agent principal" : "Sous-agent · Appel " + (c.call - 1)
+        }}</small></span
+      >
+      <span class="state right" [attr.data-state]="c.state"
+        ><i
+          [icon]="
+            c.state === 'complete'
+              ? 'Check'
+              : c.state === 'active'
+                ? 'LoaderCircle'
+                : 'CircleAlert'
+          "
+        ></i
+        >{{ status(c) }}</span
+      >
+    </button>
+  }
+</div>
+@if (activity.focus(); as current) {
+  <div #content class="activity-body" tabindex="0">
+    <div class="detail-title">
+      <b>{{ current.name }}</b><code>{{ current.model }}</code>
+    </div>
+    <div class="caption">
+      <i icon="FileText"></i>{{ current.root ? "Demande" : "Tâche reçue" }}
+    </div>
+    <div class="copy-text task">{{ current.task }}</div>
+    @if (current.skills.length) {
+      <div class="caption"><i icon="Layers"></i>Skills chargés</div>
+      <div class="skills">
+        @for (skill of current.skills; track $index) {
+          <span>{{ skill }}</span>
+        }
+      </div>
+    }
+    <div class="caption"><i icon="Brain"></i>Résumé du raisonnement</div>
+    @if (current.summary) {
+      <div
+        class="copy-text summary formatted"
+        [innerHTML]="current.summary | reply"
+      ></div>
+    } @else {
+      <small class="note">{{
+        current.state === "active"
+          ? "S’affichera si le modèle fournit un résumé."
+          : "Aucun résumé fourni par le modèle."
+      }}</small>
+    }
+    <div class="caption">
+      <i icon="MessageCircle"></i
+      >{{ current.mode === "json" ? "Sortie JSON" : "Réponse" }}
+      @if (current.mode === "json" && current.state === "active") {
+        · En cours de validation
+      }
+    </div>
+    @if (current.answer) {
+      @if (current.mode === "json") {
+        <div class="copy-text response json">{{ current.answer }}</div>
+      } @else {
+        <div
+          class="copy-text response formatted"
+          [innerHTML]="current.answer | reply"
+        ></div>
+      }
+    } @else {
+      <small class="note">{{
+        current.state === "active"
+          ? "En attente de la réponse…"
+          : "Aucune réponse."
+      }}</small>
+    }
+  </div>
+}

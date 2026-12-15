@@ -1,0 +1,174 @@
+@let d = draft();
+<div class="row heading">
+  <h2>Sortie attendue</h2>
+  @if (!editing()) {
+    <button class="soft right" (click)="edit.emit()">
+      <i icon="Pencil"></i>Modifier dans un brouillon
+    </button>
+  }
+</div>
+<p>
+  Le modèle reçoit ce schéma en plus du prompt. Le serveur vérifie chaque
+  réponse avant de l’afficher.
+</p>
+<div class="layout">
+  <div>
+    <div class="row switch">
+      <button
+        [class.on]="!raw() && fields()"
+        [disabled]="!fields()"
+        (click)="raw.set(false)"
+      >
+        Champs
+      </button>
+      <button [class.on]="raw() || !fields()" (click)="raw.set(true)">
+        JSON Schema
+      </button>
+    </div>
+    @if (!raw() && fields(); as list) {
+      @for (pair of list; track $index) {
+        @let f = pair[1];
+        <div class="field">
+          @if (editing()) {
+            <div class="row">
+              <label
+                >Nom du champ<input
+                  aria-label="Nom du champ"
+                  [value]="pair[0]"
+                  (change)="update($index, 'name', $any($event.target))"
+              /></label>
+              <label
+                >Type<select
+                  aria-label="Type du champ"
+                  (change)="update($index, 'type', $any($event.target))"
+                >
+                  @for (
+                    t of ["string", "number", "integer", "boolean"];
+                    track t
+                  ) {
+                    <option [value]="t" [selected]="t === f.type">
+                      {{ t }}
+                    </option>
+                  }
+                </select></label
+              >
+              <button
+                [attr.aria-label]="'Retirer le champ ' + pair[0]"
+                (click)="remove($index)"
+              >
+                <i icon="Trash2"></i>
+              </button>
+            </div>
+            @if (f.type === "string") {
+              <label
+                >Valeurs autorisées, séparées par une virgule<input
+                  placeholder="Texte libre"
+                  [value]="f.enum?.join(', ') ?? ''"
+                  (change)="update($index, 'enum', $any($event.target))"
+              /></label>
+            }
+            <label
+              >Description pour le modèle<input
+                placeholder="Que doit contenir ce champ ?"
+                [value]="f.description ?? ''"
+                (input)="update($index, 'description', $any($event.target))"
+            /></label>
+          } @else {
+            <div class="row">
+              <strong>{{ pair[0] }}</strong
+              ><code>{{ f.type }}</code> Obligatoire
+            </div>
+            @if (f.description) {
+              <p>{{ f.description }}</p>
+            }
+            @if (f.enum) {
+              <p>Valeurs autorisées</p>
+              <div class="row values">
+                @for (v of f.enum; track $index) {
+                  <code>{{ v }}</code>
+                }
+              </div>
+            }
+          }
+        </div>
+      }
+      @if (editing()) {
+        <button class="soft" (click)="add()">+ Ajouter un champ</button>
+        <p>
+          Tous les champs sont obligatoires. Pour des objets imbriqués ou des
+          listes, ouvrez JSON Schema.
+        </p>
+      }
+    } @else {
+      @if (editing()) {
+        <textarea
+          aria-label="Schéma de sortie"
+          spellcheck="false"
+          maxlength="64000"
+          [value]="d.outputSchema"
+          (input)="change({ outputSchema: $any($event.target).value })"
+        ></textarea>
+        @if (!schema()) {
+          <p role="alert">Saisissez un schéma JSON valide de type object.</p>
+        } @else if (!fields()) {
+          <p>
+            Ce schéma utilise des options avancées. Modifiez-le directement en
+            JSON.
+          </p>
+        }
+      } @else {
+        <pre>{{ d.outputSchema }}</pre>
+      }
+    }
+  </div>
+  <div class="example">
+    @if (example()) {
+      <h3>Exemple de sortie</h3>
+      <pre>{{ example() }}</pre>
+    }
+    <h3>Instructions de l’agent</h3>
+    <p>
+      Si vous changez un champ ou ses valeurs, adaptez aussi les consignes de
+      classification.
+    </p>
+    <button class="soft" (click)="instructions.emit()">
+      Voir les instructions<i icon="ChevronRight"></i>
+    </button>
+  </div>
+</div>
+<details>
+  <summary>Schéma d’entrée</summary>
+  <p>Ce schéma définit les données acceptées avant tout appel au modèle.</p>
+  @if (editing()) {
+    <textarea
+      aria-label="Schéma d’entrée"
+      spellcheck="false"
+      maxlength="64000"
+      [value]="d.inputSchema"
+      (input)="change({ inputSchema: $any($event.target).value })"
+    ></textarea>
+    @if (!inputValid()) {
+      <p role="alert">Saisissez un schéma JSON valide de type object.</p>
+    }
+  } @else {
+    <pre>{{ d.inputSchema }}</pre>
+  }
+</details>
+@if (editing()) {
+  <div class="row actions">
+    <button
+      class="soft"
+      [disabled]="!inputValid() || !schema() || checking()"
+      (click)="validate()"
+    >
+      <i icon="Check"></i>Vérifier les schémas
+    </button>
+    <button (click)="reset()">Rétablir les schémas publiés</button>
+  </div>
+  @if (verified() === d) {
+    <p role="status">Schémas validés localement. Aucun appel au modèle.</p>
+  }
+  @if (issue()) {
+    <p role="alert">{{ issue() }}</p>
+  }
+}

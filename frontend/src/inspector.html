@@ -1,0 +1,723 @@
+@let agent = item();
+@let d = current();
+@let isAgent = agent.kind === "agent";
+<ng-template #order let-index let-entry="entry">
+  <div class="order">
+    <button
+      title="Monter"
+      [attr.aria-label]="'Monter ' + entry.name"
+      [disabled]="index === 0"
+      (click)="movePrompt(index, -1)"
+    >
+      <i icon="ArrowUp"></i>
+    </button>
+    <button
+      title="Descendre"
+      [attr.aria-label]="'Descendre ' + entry.name"
+      [disabled]="index === d.prompts.length - 1"
+      (click)="movePrompt(index, 1)"
+    >
+      <i icon="ArrowDown"></i>
+    </button>
+  </div>
+</ng-template>
+<section class="workspace">
+  <div class="page-head">
+    <span class="symbol" [attr.data-icon]="agent.icon"
+      ><i
+        [icon]="
+          isAgent ? agent.icon : agent.kind === 'skill' ? 'Layers' : 'FileText'
+        "
+      ></i
+    ></span>
+    <div class="title">
+      <div class="row">
+        <h1 #title tabindex="-1">{{ agent.name }}</h1>
+        @if (isAgent) {
+          @if (editing()) {
+            <span class="draft-pill">Brouillon</span>
+          } @else {
+            <span class="live">Publié</span>
+          }
+        }
+      </div>
+      <div class="meta row">
+        @if (isAgent) {
+          <span class="model"
+            ><i icon="Cpu"></i><b>{{ model() }}</b></span
+          >
+        }
+        <button
+          class="copy"
+          aria-label="Copier l’identifiant"
+          (click)="copy(agent.id)"
+        >
+          <code>{{ agent.id }}</code><i
+            [icon]="copied() === agent.id ? 'Check' : 'Copy'"
+          ></i>
+        </button>
+      </div>
+    </div>
+    @if (isAgent) {
+      <div class="row controls">
+        @if (editing()) {
+          <button class="outline" (click)="nav.open(agent)">
+            <i icon="Eye"></i>Version publiée
+          </button>
+          <button class="discuss" [disabled]="!valid()" (click)="run()">
+            <i icon="FlaskConical"></i>Tester le brouillon
+          </button>
+        } @else {
+          <button class="outline" (click)="startDraft(true)">
+            <i icon="Pencil"></i
+            >{{ saved() ? "Reprendre le brouillon" : "Créer un brouillon" }}
+          </button>
+          @if (agent.mode === "chat") {
+            <button class="discuss" (click)="run()">
+              <i icon="MessageCircle"></i>Discuter
+            </button>
+          } @else {
+            <button class="discuss" (click)="run()">
+              <i icon="Braces"></i>Tester en JSON
+            </button>
+          }
+        }
+      </div>
+    }
+  </div>
+  @if (isAgent) {
+    @if (editing()) {
+      <div class="draft-info row">
+        <i [icon]="saved() ? 'Check' : 'FilePenLine'"></i>
+        <div>
+          @if (saved()?.temporary) {
+            <span role="alert"
+              >Stockage indisponible. Modifications conservées dans cet onglet
+              seulement.</span
+            >
+          } @else if (saved()) {
+            Enregistré dans
+            <button class="inline" (click)="nav.list('brouillons')">
+              Mes brouillons</button
+            >.
+          } @else {
+            Vos modifications seront enregistrées dans
+            <button class="inline" (click)="nav.list('brouillons')">
+              Mes brouillons</button
+            >.
+          }
+          <span class="isolation">La version publiée reste intacte.</span>
+        </div>
+        @if (saved()) {
+          <button
+            class="discard right"
+            aria-label="Supprimer le brouillon"
+            title="Supprimer le brouillon"
+            (click)="reset()"
+          >
+            <i icon="Trash2"></i><span>Supprimer</span>
+          </button>
+        }
+      </div>
+    }
+    <div class="tabs" role="group" aria-label="Configuration de l’agent">
+      @for (tab of panels(); track tab.key) {
+        <button
+          [class.on]="panel() === tab.key"
+          [attr.aria-pressed]="panel() === tab.key"
+          (click)="nav.panel(tab.key)"
+        >
+          <i [icon]="tab.icon"></i>{{ tab.title }}
+          @if (count(tab.key) !== null) {
+            <span>{{ count(tab.key) }}</span>
+          }
+        </button>
+      }
+    </div>
+    @if (editing() && !valid()) {
+      <div class="invalid" role="alert">
+        À compléter avant le test
+        @if (!validSchemas(d)) {
+          <button (click)="nav.panel('format')">Corriger le format JSON</button>
+        }
+        @if (!d.content.trim()) {
+          <button (click)="nav.panel('instructions')">Instructions</button>
+        }
+        @for (group of groups; track group) {
+          @for (r of d[group]; track r.id) {
+            @if (
+              !r.content.trim() ||
+              !r.name.trim() ||
+              (group === "skills" && !r.description.trim())
+            ) {
+              <button (click)="nav.panel(group, r.id)">
+                {{
+                  r.name ||
+                    (group === "skills" ? "Nouveau skill" : "Nouveau prompt")
+                }}
+              </button>
+            }
+          }
+        }
+      </div>
+    }
+    @if (message()) {
+      <p role="alert">{{ message() }}</p>
+    }
+    @switch (panel()) {
+      @case ("apercu") {
+        <div class="split">
+          <div class="primary">
+            <div class="row">
+              <h2>Prompt système complet</h2>
+              @if (config(); as cfg) {
+                <button
+                  class="soft right"
+                  (click)="copy(cfg.systemPrompt)"
+                  aria-label="Copier le prompt complet"
+                >
+                  <i
+                    [icon]="copied() === cfg.systemPrompt ? 'Check' : 'Copy'"
+                  ></i
+                  >{{ copied() === cfg.systemPrompt ? "Copié" : "Copier" }}
+                </button>
+              }
+            </div>
+            <p>
+              Texte transmis au modèle
+              {{
+                editing()
+                  ? "lors du test du brouillon"
+                  : "par la version publiée"
+              }}.
+            </p>
+            @if (config(); as cfg) {
+              <div class="prompt-blocks">
+                @for (block of cfg.blocks; track block.kind + block.id) {
+                  @let prompt = block.kind === "prompt";
+                  @let origin =
+                    prompt
+                      ? "Prompt associé"
+                      : block.kind === "preferences"
+                        ? "Préférences"
+                        : "Agent";
+                  <div class="passage" [attr.data-source]="block.kind">
+                    <pre>{{ block.content }}</pre>
+                    <button
+                      class="source"
+                      [attr.aria-label]="origin + ' · ' + block.name"
+                      [title]="origin + ' · ' + block.name"
+                      (click)="
+                        prompt
+                          ? nav.panel('prompts', block.id)
+                          : nav.panel('instructions')
+                      "
+                    >
+                      <i [icon]="prompt ? 'FileText' : 'Bot'"></i>
+                      <span [attr.data-origin]="origin"
+                        ><strong [attr.data-name]="block.name"></strong
+                      ></span>
+                    </button>
+                  </div>
+                } @empty {
+                  <pre>{{ cfg.systemPrompt }}</pre>
+                }
+              </div>
+            } @else if (valid() && !message()) {
+              <p>Chargement…</p>
+            }
+            @if (!valid()) {
+              <p>
+                Le prompt complet sera disponible une fois les champs
+                renseignés.
+              </p>
+            }
+          </div>
+          <div class="guide">
+            <h3>Composition du prompt</h3>
+            <button class="jump" (click)="nav.panel('instructions')">
+              <span class="number">1</span><span>Instructions de l’agent</span
+              ><i class="right" icon="ChevronRight"></i>
+            </button>
+            @for (link of d.prompts; track link.id) {
+              <div class="link-row">
+                <button class="jump" (click)="nav.panel('prompts', link.id)">
+                  <span class="number">{{ $index + 2 }}</span><span
+                    >{{ link.name || "Sans nom" }}<em>Prompt associé</em></span
+                  >
+                  @if (!editing() || d.prompts.length < 2) {
+                    <i class="right" icon="ChevronRight"></i>
+                  }
+                </button>
+                @if (editing() && d.prompts.length > 1) {
+                  <ng-container
+                    *ngTemplateOutlet="
+                      order;
+                      context: { $implicit: $index, entry: link }
+                    "
+                  />
+                }
+              </div>
+            }
+            @if (editing()) {
+              <button class="manage" (click)="nav.panel('prompts')">
+                Gérer les prompts<i icon="ChevronRight"></i>
+              </button>
+            }
+            @if (agent.mode === "json") {
+              <div class="separator"></div>
+              <button class="jump" (click)="nav.panel('format')">
+                <i icon="Braces"></i
+                ><span>Format JSON<em>Entrée et sortie</em></span
+                ><i class="right" icon="ChevronRight"></i>
+              </button>
+            }
+            @if (d.skills.length || d.delegates.length || editing()) {
+              <div class="separator"></div>
+              <h3>Outils disponibles</h3>
+              @if (d.skills.length) {
+                <div class="tool-name">
+                  <i icon="Layers"></i>Skills <code>load_skill</code>
+                </div>
+                @for (skill of d.skills; track skill.id) {
+                  <button
+                    class="jump skill-link"
+                    (click)="nav.panel('skills', skill.id)"
+                  >
+                    <span
+                      >{{ skill.name || "Sans nom"
+                      }}<em>{{ skill.description }}</em></span
+                    >
+                    <i class="right" icon="ChevronRight"></i>
+                  </button>
+                }
+              } @else if (editing()) {
+                <button class="jump" (click)="nav.panel('skills')">
+                  <i icon="Layers"></i>Ajouter un skill<i
+                    class="right"
+                    icon="ChevronRight"
+                  ></i>
+                </button>
+              }
+            }
+            @if (d.delegates.length || editing()) {
+              <button
+                class="jump delegation"
+                (click)="nav.panel('delegations')"
+              >
+                <i icon="Network"></i
+                ><span
+                  >Agents délégués<em>{{
+                    delegateNames() || "Ajouter un agent"
+                  }}</em></span
+                ><i class="right" icon="ChevronRight"></i>
+              </button>
+            }
+          </div>
+        </div>
+      }
+      @case ("instructions") {
+        <div class="split">
+          <div class="primary">
+            <div class="row">
+              <h2>Instructions de l’agent</h2>
+              @if (!editing()) {
+                <button class="soft right" (click)="copy(d.content)">
+                  <i [icon]="copied() === d.content ? 'Check' : 'Copy'"></i
+                  >Copier
+                </button>
+              }
+            </div>
+            <p>
+              Ces consignes ouvrent le prompt système. Les prompts associés
+              viennent ensuite.
+            </p>
+            @if (editing()) {
+              <textarea
+                class="large"
+                aria-label="Instructions de l’agent"
+                maxlength="64000"
+                [value]="d.content"
+                (input)="patch({ content: $any($event.target).value })"
+              ></textarea>
+            } @else {
+              <pre>{{ d.content }}</pre>
+            }
+          </div>
+          <div class="guide">
+            <h3>Modèle</h3>
+            @if (editing()) {
+              <select
+                aria-label="Modèle"
+                [value]="d.model"
+                (change)="patch({ model: $any($event.target).value })"
+              >
+                <option value="standard">
+                  {{ config()?.models?.["standard"] || "Standard" }}
+                </option>
+                <option value="reasoning">
+                  {{ config()?.models?.["reasoning"] || "Raisonnement" }}
+                </option>
+              </select>
+            } @else {
+              <b>{{ model() }}</b>
+            }
+            <p>
+              {{
+                d.model === "standard"
+                  ? "Tâches courantes et exercices."
+                  : "Tâches importantes et raisonnement complexe."
+              }}
+            </p>
+            <div class="separator"></div>
+            <h3>Rôle de l’agent</h3>
+            <p>{{ agent.description }}</p>
+            <button class="soft" (click)="nav.panel('apercu')">
+              <i icon="ScanText"></i>Voir le prompt complet
+            </button>
+          </div>
+        </div>
+      }
+      @case ("format") {
+        <studio-json-format
+          [agent]="agent"
+          [draft]="d"
+          [editing]="editing()"
+          (modify)="patch($event)"
+          (edit)="startDraft()"
+          (instructions)="nav.panel('instructions')"
+        />
+      }
+      @case ("delegations") {
+        <div class="delegate-head row">
+          <h2>Agents délégués</h2>
+          @if (editing()) {
+            <select
+              class="right"
+              #delegate
+              aria-label="Ajouter un agent délégué"
+              [disabled]="!candidates().length"
+              (change)="addDelegate(delegate.value); delegate.value = ''"
+            >
+              <option value="">
+                {{
+                  candidates().length
+                    ? "+ Ajouter un agent"
+                    : "Tous les agents sont ajoutés"
+                }}
+              </option>
+              @for (candidate of candidates(); track candidate.id) {
+                <option [value]="candidate.id" [disabled]="!candidate.allowed">
+                  {{ candidate.name
+                  }}{{ candidate.allowed ? "" : " · Boucle de délégation" }}
+                </option>
+              }
+            </select>
+          } @else {
+            <button class="soft right" (click)="startDraft()">
+              <i icon="Pencil"></i>Modifier dans un brouillon
+            </button>
+          }
+        </div>
+        <p>
+          En tant qu’agent principal, <b>{{ agent.name }}</b> peut confier une
+          tâche aux agents ci-dessous. Ils utilisent leur version publiée, même
+          lors d’un test.
+        </p>
+        <div class="policy">
+          <i icon="Network"></i>
+          <div>
+            <b>Un seul niveau de délégation</b>
+            <span
+              >Seul l’agent principal peut appeler d’autres agents. Les
+              sous-agents conservent leurs skills et répondent directement à
+              l’agent principal.</span
+            >
+          </div>
+        </div>
+        <div class="agents">
+          @for (id of d.delegates; track id) {
+            @let child = catalog().items[id];
+            <div class="delegate-card">
+              <button
+                class="person"
+                (click)="nav.open(child, false, undefined, agent)"
+              >
+                <span class="symbol" [attr.data-icon]="child.icon"
+                  ><i [icon]="child.icon"></i
+                ></span>
+                <span
+                  ><em>Agent délégué</em><b>{{ child.name }}</b
+                  ><span>{{ child.description }}</span></span
+                >
+                <i icon="ChevronRight"></i>
+              </button>
+              @if (editing()) {
+                <button
+                  class="discard"
+                  [attr.aria-label]="'Retirer ' + child.name"
+                  (click)="removeDelegate(child.id)"
+                >
+                  <i icon="MinusCircle"></i>Retirer
+                </button>
+              }
+            </div>
+          } @empty {
+            <div class="blank">
+              Cet agent exécute ses tâches sans délégation.
+            </div>
+          }
+        </div>
+        @if (callers().length) {
+          <h3 class="subhead">
+            Agents qui peuvent solliciter {{ agent.name }}
+          </h3>
+          <div class="agents">
+            @for (owner of callers(); track owner.id) {
+              <button
+                class="person"
+                (click)="nav.open(owner, false, undefined, agent)"
+              >
+                <span class="symbol" [attr.data-icon]="owner.icon"
+                  ><i [icon]="owner.icon"></i></span
+                ><span
+                  ><b>{{ owner.name }}</b
+                  ><span>{{ owner.description }}</span></span
+                ><i icon="ChevronRight"></i>
+              </button>
+            }
+          </div>
+        }
+      }
+      @default {
+        @let skills = group() === "skills";
+        <div class="resources">
+          <div
+            class="guide"
+            [class.sortable]="editing() && !skills && d.prompts.length > 1"
+          >
+            <h3>{{ skills ? "Skills disponibles" : "Prompts associés" }}</h3>
+            <p>
+              {{
+                skills
+                  ? "L’outil load_skill indique quand utiliser chaque skill. L’agent en charge les instructions à la demande."
+                  : "Ajoutés dans cet ordre après les instructions de l’agent."
+              }}
+            </p>
+            @if (d[group()].length) {
+              <select
+                class="compact-picker"
+                [attr.aria-label]="
+                  skills ? 'Skill sélectionné' : 'Prompt sélectionné'
+                "
+                (change)="nav.panel(group(), $any($event.target).value)"
+              >
+                @for (r of d[group()]; track r.id) {
+                  <option [value]="r.id" [selected]="active()?.id === r.id">
+                    {{ $index + 1 }}. {{ r.name || "Sans nom" }}
+                  </option>
+                }
+              </select>
+            }
+            @for (r of d[group()]; track r.id) {
+              <div class="link-row" [class.selected]="active()?.id === r.id">
+                <button
+                  class="jump"
+                  [class.chosen]="active()?.id === r.id"
+                  [attr.aria-pressed]="active()?.id === r.id"
+                  (click)="nav.panel(group(), r.id)"
+                >
+                  @if (skills) {
+                    <i icon="Layers"></i>
+                  } @else {
+                    <span class="number">{{ $index + 1 }}</span>
+                  }
+                  <span
+                    >{{ r.name || "Sans nom" }}<em>{{ label(r) }}</em></span
+                  >
+                  @if (!editing() || skills || d.prompts.length < 2) {
+                    <i class="right" icon="ChevronRight"></i>
+                  }
+                </button>
+                @if (editing() && !skills && d.prompts.length > 1) {
+                  <ng-container
+                    *ngTemplateOutlet="
+                      order;
+                      context: { $implicit: $index, entry: r }
+                    "
+                  />
+                }
+              </div>
+            }
+            @if (editing()) {
+              <select
+                class="add"
+                #picker
+                [attr.aria-label]="
+                  skills ? 'Ajouter un skill' : 'Ajouter un prompt'
+                "
+                (change)="add(picker.value); picker.value = ''"
+              >
+                <option value="">
+                  + Ajouter un {{ skills ? "skill" : "prompt" }}
+                </option>
+                <option value="new">
+                  Créer un {{ skills ? "skill" : "prompt" }}
+                </option>
+                @if (options().length) {
+                  <optgroup label="Depuis le catalogue">
+                    @for (opt of options(); track opt.id) {
+                      <option [value]="opt.id">{{ opt.name }}</option>
+                    }
+                  </optgroup>
+                }
+              </select>
+            }
+          </div>
+          <div class="primary">
+            @if (active(); as entry) {
+              <div class="row">
+                <h2>
+                  {{
+                    entry.name || (skills ? "Nouveau skill" : "Nouveau prompt")
+                  }}
+                </h2>
+                @if (editing()) {
+                  <button class="discard right" (click)="remove(entry)">
+                    <i icon="MinusCircle"></i>Retirer
+                  </button>
+                } @else {
+                  <button class="soft right" (click)="copy(entry.content)">
+                    <i
+                      [icon]="copied() === entry.content ? 'Check' : 'Copy'"
+                    ></i
+                    >Copier
+                  </button>
+                }
+              </div>
+              <code>{{ entry.id }}</code>
+              @if (editing()) {
+                @if (!catalog().items[entry.id]) {
+                  <span class="field">Nom</span
+                  ><input
+                    aria-label="Nom de la ressource"
+                    maxlength="120"
+                    [value]="entry.name"
+                    (input)="update({ name: $any($event.target).value })"
+                  />
+                } @else {
+                  <p>
+                    Copie propre à cet agent. Les autres agents gardent le texte
+                    d’origine.
+                  </p>
+                }
+                @if (skills) {
+                  <span class="field">Quand utiliser ce skill</span>
+                  <textarea
+                    class="short"
+                    aria-label="Description du skill"
+                    maxlength="500"
+                    [value]="entry.description"
+                    (input)="update({ description: $any($event.target).value })"
+                  ></textarea>
+                }
+                <span class="field">{{
+                  skills ? "Instructions du skill" : "Texte du prompt"
+                }}</span>
+                <textarea
+                  aria-label="Contenu de la ressource"
+                  maxlength="64000"
+                  [value]="entry.content"
+                  (input)="update({ content: $any($event.target).value })"
+                ></textarea>
+              } @else {
+                <p>{{ entry.description }}</p>
+                <pre>{{ entry.content }}</pre>
+                <button class="soft" (click)="startDraft()">
+                  <i icon="Pencil"></i>Modifier pour cet agent
+                </button>
+                @if (uses(entry.id).length > 1) {
+                  <h3 class="subhead">Également utilisé par</h3>
+                  <div class="pills">
+                    @for (owner of uses(entry.id); track owner.id) {
+                      @if (owner.id !== agent.id) {
+                        <button
+                          (click)="
+                            nav.open(
+                              owner,
+                              false,
+                              { panel: group(), focus: entry.id },
+                              agent
+                            )
+                          "
+                        >
+                          <i icon="Bot"></i>{{ owner.name }}
+                        </button>
+                      }
+                    }
+                  </div>
+                }
+              }
+            } @else {
+              <div class="blank">
+                {{ skills ? "Aucun skill associé." : "Aucun prompt associé." }}
+                {{
+                  editing()
+                    ? "Ajoutez une ressource à ce brouillon."
+                    : "Créez un brouillon pour en ajouter."
+                }}
+              </div>
+            }
+          </div>
+        </div>
+      }
+    }
+  } @else {
+    <div class="split standalone">
+      <div class="primary">
+        <div class="row">
+          <h2>
+            {{
+              agent.kind === "skill"
+                ? "Instructions du skill"
+                : "Texte du prompt"
+            }}
+          </h2>
+          <button class="soft right" (click)="copy(agent.content)">
+            <i [icon]="copied() === agent.content ? 'Check' : 'Copy'"></i>Copier
+          </button>
+        </div>
+        <p>{{ agent.description }}</p>
+        <pre>{{ agent.content }}</pre>
+      </div>
+      <div class="guide">
+        <h3>
+          Agents qui utilisent
+          {{ agent.kind === "skill" ? "ce skill" : "ce prompt" }}
+        </h3>
+        <p>Choisissez un agent pour consulter ou modifier sa copie.</p>
+        @for (owner of uses(agent.id); track owner.id) {
+          <button
+            class="jump"
+            (click)="
+              nav.open(
+                owner,
+                false,
+                {
+                  panel: agent.kind === 'skill' ? 'skills' : 'prompts',
+                  focus: agent.id,
+                },
+                agent
+              )
+            "
+          >
+            <i [icon]="owner.icon"></i><span>{{ owner.name }}</span
+            ><i class="right" icon="ChevronRight"></i>
+          </button>
+        } @empty {
+          <p>Aucun agent associé.</p>
+        }
+      </div>
+    </div>
+  }
+</section>

@@ -1,0 +1,254 @@
+<aside>
+  <strong class="logo"
+    ><span class="mark"><i icon="Layers"></i></span>Agent Studio</strong
+  >
+  <nav aria-label="Navigation principale">
+    @for (s of sections; track s.key) {
+      @if ($first) {
+        <small>Catalogue</small>
+      }
+      @if (s.kind === "draft") {
+        <small>Mon espace</small>
+      }
+      <button
+        [class.active]="section() === s"
+        [attr.aria-current]="section() === s ? 'page' : null"
+        [attr.aria-label]="s.title"
+        (click)="browse(s.key)"
+      >
+        <i [icon]="s.icon"></i><span>{{ s.title }}</span>
+        @if (s.kind === "draft") {
+          <span class="draft-count">{{ drafts.records().size }}</span>
+        }
+      </button>
+    }
+  </nav>
+  <footer>
+    <i icon="GitBranch"></i>main
+    <code>{{ catalog()?.revision?.slice(0, 7) }}</code>
+  </footer>
+</aside>
+<main>
+  <header [class.detail-header]="selected()">
+    @if (selected(); as item) {
+      <button class="crumb" (click)="nav.back()">
+        <i icon="ArrowLeft"></i>{{ nav.page().origin?.name || section().title }}
+      </button>
+      <i icon="ChevronRight"></i><b>{{ item.name }}</b>
+    } @else {
+      {{ nav.editing() ? "Mon espace" : "Catalogue" }}<i icon="ChevronRight"></i
+      ><b>{{ section().title }}</b>
+    }
+    <span class="local">Environnement local</span>
+  </header>
+  @if (error()) {
+    <section>
+      <p role="alert">Catalogue inaccessible.</p>
+      <button class="outline" (click)="load()">Réessayer</button>
+    </section>
+  } @else if (loading()) {
+    <section><p>Chargement…</p></section>
+  } @else if (selected(); as item) {
+    <studio-inspector
+      [item]="item"
+      [catalog]="catalog()!"
+      (launch)="chat.open($event.agent, $event.draft)"
+    ></studio-inspector>
+  } @else if (nav.page().id) {
+    <section>
+      <h1>Ressource introuvable</h1>
+      <button class="outline" (click)="browse(section().key)">
+        Retour au catalogue
+      </button>
+    </section>
+  } @else {
+    <section>
+      <div class="row">
+        <h1>{{ section().title }}</h1>
+        <span class="count">{{ entries().length }}</span>
+        @if (!nav.editing()) {
+          <button class="outline right" (click)="load()">
+            <i icon="RefreshCw"></i>Actualiser
+          </button>
+        }
+      </div>
+      @if (nav.editing()) {
+        <p class="subtitle">
+          Un brouillon par agent, enregistré automatiquement dans ce navigateur
+          pour la version actuelle du catalogue.
+        </p>
+        @if (drafts.unavailable()) {
+          <p role="alert">
+            Le stockage local est indisponible ou certains brouillons sont
+            illisibles.
+          </p>
+        }
+      }
+      @if (!nav.editing() || entries().length) {
+        <div class="row tools">
+          <label
+            ><i icon="Search"></i
+            ><input
+              placeholder="Rechercher par nom ou identifiant"
+              aria-label="Recherche"
+              [value]="search()"
+              (input)="search.set($any($event.target).value)"
+          /></label>
+          @if (!nav.editing()) {
+            <div class="switch right">
+              <button
+                aria-label="Grille"
+                [class.chosen]="!list()"
+                (click)="list.set(false)"
+              >
+                <i icon="LayoutGrid"></i>
+              </button>
+              <button
+                aria-label="Liste"
+                [class.chosen]="list()"
+                (click)="list.set(true)"
+              >
+                <i icon="List"></i>
+              </button>
+            </div>
+          }
+        </div>
+      }
+      @if (nav.editing()) {
+        <div class="draft-list">
+          @for (item of visible(); track item.id) {
+            @if (drafts.records().get(item.id); as record) {
+              <article class="draft-row">
+                <span class="symbol" [attr.data-icon]="item.icon"
+                  ><i [icon]="item.icon"></i
+                ></span>
+                <div class="draft-label">
+                  <h2>
+                    <button
+                      class="details"
+                      (click)="nav.open(item, true, record.position)"
+                    >
+                      {{ item.name }}
+                    </button>
+                  </h2>
+                  <div>{{ record.changes.join(" · ") }}</div>
+                </div>
+                <div class="draft-date">
+                  {{
+                    record.temporary
+                      ? "En mémoire uniquement"
+                      : date(record.updated)
+                  }}
+                  @if (!validDraft(record.draft)) {
+                    <span>À compléter</span>
+                  }
+                </div>
+                <div class="row draft-actions">
+                  <button
+                    class="outline"
+                    [disabled]="!validDraft(record.draft)"
+                    (click)="chat.open(item, record.draft)"
+                  >
+                    <i icon="FlaskConical"></i>Tester
+                  </button>
+                  <button
+                    class="discuss"
+                    (click)="nav.open(item, true, record.position)"
+                  >
+                    <i icon="Pencil"></i>Reprendre
+                  </button>
+                </div>
+              </article>
+            }
+          } @empty {
+            @if (entries().length) {
+              <p>Aucun résultat.</p>
+            } @else {
+              <div class="empty-drafts">
+                <span class="symbol"><i icon="FilePenLine"></i></span>
+                <h2>Aucun brouillon pour le moment</h2>
+                <p>
+                  Choisissez « Créer un brouillon » sur la carte d’un agent.
+                  Votre première modification apparaîtra ici.
+                </p>
+                <button class="discuss" (click)="browse('agents')">
+                  Voir les agents<i icon="ArrowUpRight"></i>
+                </button>
+              </div>
+            }
+          }
+        </div>
+      } @else {
+        <div class="grid" [class.list]="list()">
+          @for (item of visible(); track item.id) {
+            @let saved = drafts.records().get(item.id);
+            <article class="card">
+              <div class="row">
+                <span class="symbol" [attr.data-icon]="item.icon"
+                  ><i
+                    [icon]="item.kind === 'agent' ? item.icon : section().icon"
+                  ></i
+                ></span>
+                <span class="live right">Publié</span>
+              </div>
+              <div class="identity">
+                <h2>
+                  <button class="details" (click)="nav.open(item)">
+                    {{ item.name }}
+                  </button>
+                </h2>
+                <code>{{ item.id }}</code>
+              </div>
+              <p>{{ item.description }}</p>
+              <div class="foot" [class.conversation]="item.kind === 'agent'">
+                @if (item.kind === "agent") {
+                  <button
+                    class="trial"
+                    [class.hasDraft]="saved"
+                    [attr.aria-label]="
+                      (saved
+                        ? 'Reprendre le brouillon de '
+                        : 'Créer un brouillon pour ') + item.name
+                    "
+                    (click)="nav.open(item, true, saved?.position)"
+                  >
+                    <i [icon]="saved ? 'FilePenLine' : 'Pencil'"></i
+                    >{{ saved ? "Mon brouillon" : "Créer un brouillon" }}
+                  </button>
+                  @if (item.mode === "chat") {
+                    <button
+                      class="discuss right"
+                      [attr.aria-label]="'Discuter avec ' + item.name"
+                      (click)="chat.open(item)"
+                    >
+                      <i icon="MessageCircle"></i>Discuter
+                    </button>
+                  } @else {
+                    <button
+                      class="discuss right"
+                      [attr.aria-label]="'Tester en JSON · ' + item.name"
+                      (click)="chat.open(item)"
+                    >
+                      <i icon="Braces"></i>Tester JSON
+                    </button>
+                  }
+                } @else {
+                  @let count = countUses(item.id);
+                  <span class="kind"
+                    ><i icon="Bot"></i>{{ count }} agent{{
+                      count === 1 ? "" : "s"
+                    }}</span
+                  >
+                  <i class="right" icon="ArrowUpRight"></i>
+                }
+              </div>
+            </article>
+          } @empty {
+            <p>Aucun résultat.</p>
+          }
+        </div>
+      }
+    </section>
+  }
+</main>
+<studio-chat #chat></studio-chat>

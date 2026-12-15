@@ -1,0 +1,326 @@
+@let current = thread();
+@let latest = current.latest();
+<dialog
+  #modal
+  aria-labelledby="chat-title"
+  [class.expanded]="current.panel()"
+  (cancel)="current.panel() && $event.preventDefault(); current.panel.set(null)"
+>
+  <div class="row heading">
+    <span class="symbol" [attr.data-icon]="agent()?.icon"
+      ><i [icon]="agent()?.icon ?? 'bot'"></i
+    ></span>
+    <div>
+      <h2 id="chat-title">{{ agent()?.name }}</h2>
+      <div class="mode">
+        <b [class.testing]="!!trial()">{{
+          trial() ? "Test du brouillon" : "Publié en local"
+        }}</b>
+        @if (model()) {
+          · {{ model() }}
+        }
+        ·
+        {{
+          unavailable()
+            ? "Hors ligne"
+            : simulated() === null
+              ? "Connexion…"
+              : simulated()
+                ? "Simulation locale"
+                : "OpenAI · Appels facturables"
+        }}
+      </div>
+    </div>
+    @if (latest?.root()) {
+      <button
+        class="monitor right"
+        [class.on]="current.panel()"
+        [attr.aria-expanded]="!!current.panel()"
+        (click)="current.panel() ? current.panel.set(null) : inspect(latest!)"
+      >
+        <i icon="Activity"></i>Activité
+        <span>{{ (current.panel() ?? latest!).calls().length }}</span>
+      </button>
+    }
+    <button
+      [class.right]="!latest?.root()"
+      aria-label="Fermer"
+      (click)="modal.close()"
+    >
+      <i icon="X"></i>
+    </button>
+  </div>
+  <div class="chat-body">
+    <div
+      class="conversation-pane"
+      [attr.inert]="current.panel() && narrow() ? '' : null"
+    >
+      @if (agent()?.mode === "json") {
+        <div #log class="json-test">
+          <div class="row">
+            <h3>Entrée</h3>
+            @if (current.textMode) {
+              <button
+                class="right"
+                [disabled]="!!current.pending()"
+                (click)="toggleJson()"
+              >
+                {{ current.raw() ? "Passer au texte" : "Passer au JSON" }}
+              </button>
+            }
+          </div>
+          <select
+            aria-label="Exemple à tester"
+            [disabled]="!!current.pending()"
+            (change)="example($any($event.target).value)"
+          >
+            <option value="" [selected]="current.scenario() === ''">
+              Saisie libre
+            </option>
+            @for (s of agent()?.scenarios; track $index) {
+              <option
+                [value]="$index"
+                [selected]="current.scenario() === '' + $index"
+              >
+                Exemple · {{ s.name }}
+              </option>
+            }
+          </select>
+          <textarea
+            #field
+            autofocus
+            [class.raw]="current.raw()"
+            [attr.aria-label]="
+              current.raw() ? 'Entrée JSON' : 'Texte du document'
+            "
+            [placeholder]="
+              current.raw()
+                ? 'Saisissez un objet JSON…'
+                : 'Collez le texte du document…'
+            "
+            [readOnly]="!!current.pending()"
+            maxlength="64000"
+            [value]="current.draft()"
+            (input)="editJson(field.value)"
+          ></textarea>
+          <div class="row run">
+            <span>{{
+              current.raw()
+                ? "Un objet JSON par test"
+                : "Le texte est envoyé dans le champ « text »."
+            }}</span>
+            @if (current.pending()) {
+              <button class="stop right" (click)="stop()">
+                <i icon="Square"></i>Arrêter
+              </button>
+            } @else {
+              <button
+                class="discuss right"
+                [disabled]="
+                  simulated() === null ||
+                  !!current.pending() ||
+                  !current.draft().trim()
+                "
+                (click)="send()"
+              >
+                <i icon="FlaskConical"></i
+                >{{ current.pending() ? "Test en cours…" : "Lancer le test" }}
+              </button>
+            }
+          </div>
+          @if (unavailable() || current.error()) {
+            <p role="alert">
+              {{ unavailable() ? "Serveur inaccessible." : current.error() }}
+            </p>
+          }
+          @let result = current.turns()[0];
+          <div class="row result">
+            <h3>Sortie JSON</h3>
+            @if (result) {
+              <button class="right" (click)="copyJson(result.answer)">
+                <i icon="Copy"></i>Copier le JSON
+              </button>
+            }
+          </div>
+          <div aria-live="polite">
+            @if (result) {
+              <pre>{{ result.answer }}</pre>
+              @if (!result.activity && result.trace?.length) {
+                <details>
+                  <summary>Étapes de l’exécution</summary>
+                  @for (step of result.trace; track $index) {
+                    <div>{{ step }}</div>
+                  }
+                </details>
+              }
+            } @else if (current.pending() && latest?.root()?.answer) {
+              <pre class="streaming">{{ latest?.root()?.answer }}</pre>
+              <small>Résultat provisoire, validation en attente.</small>
+            } @else {
+              <p>
+                {{
+                  current.pending()
+                    ? "Réponse en cours…"
+                    : "Le résultat du test apparaîtra ici."
+                }}
+              </p>
+            }
+          </div>
+        </div>
+      } @else {
+        <div #log class="messages" role="log" aria-label="Discussion">
+          @for (turn of current.turns(); track $index) {
+            <div class="message mine">{{ turn.question }}</div>
+            @if (turn.activity; as run) {
+              <div class="activity-links">
+                <button (click)="inspect(run, 1)">
+                  <i icon="Activity"></i>Activité
+                </button>
+                @for (child of run.children(); track child.call) {
+                  <button (click)="inspect(run, child.call)">
+                    <i [icon]="child.icon"></i>{{ child.name
+                    }}<i icon="ChevronRight"></i>
+                  </button>
+                }
+              </div>
+            }
+            <div
+              class="message answer formatted"
+              [innerHTML]="turn.answer | reply"
+            ></div>
+            @if (!turn.activity && turn.trace?.length) {
+              <details>
+                <summary>Étapes de l’exécution</summary>
+                @for (step of turn.trace; track $index) {
+                  <div>{{ step }}</div>
+                }
+              </details>
+            }
+          }
+          @if (current.pending()) {
+            <div class="message mine">{{ current.pending() }}</div>
+            @if (latest; as run) {
+              <div class="activity-links">
+                @for (child of run.children(); track child.call) {
+                  <button
+                    [class.working]="child.state === 'active'"
+                    (click)="inspect(run, child.call)"
+                  >
+                    <i [icon]="child.icon"></i>{{ child.name
+                    }}<i
+                      [icon]="
+                        child.state === 'active' ? 'LoaderCircle' : 'Check'
+                      "
+                    ></i>
+                  </button>
+                }
+              </div>
+              @if (run.root()?.answer) {
+                <div
+                  class="message answer formatted streaming"
+                  [innerHTML]="run.root()?.answer ?? '' | reply"
+                ></div>
+              }
+              @if (run.running(); as active) {
+                @if (active.root || !current.panel()) {
+                  <button class="progress" (click)="inspect(run, active.call)">
+                    <i icon="Activity"></i> {{ active.name }} ·
+                    {{
+                      active.answer
+                        ? "Rédaction en cours"
+                        : active.summary
+                          ? "Raisonnement en cours"
+                          : "En cours"
+                    }}<i icon="ChevronRight"></i>
+                  </button>
+                }
+              } @else if (!run.root()) {
+                <div class="progress">Connexion à l’agent…</div>
+              }
+            }
+          } @else if (!current.turns().length) {
+            <div class="intro">
+              <i icon="MessageCircle"></i>
+              <p>{{ agent()?.description }}</p>
+              <small
+                >Les réponses s’affichent en direct. Ouvrez Activité pour suivre
+                les agents et leurs outils.</small
+              >
+              @if (trial()) {
+                <p>
+                  Essai isolé ·
+                  {{ trial()?.prompts?.length }} prompt(s) ·
+                  {{ trial()?.skills?.length }} skill(s)
+                </p>
+              }
+            </div>
+          }
+        </div>
+        @if (unavailable() || current.error()) {
+          <p role="alert">
+            {{
+              unavailable()
+                ? "Serveur inaccessible. Rouvrez la discussion pour réessayer."
+                : current.error()
+            }}
+          </p>
+        }
+        <div class="compose row">
+          <textarea
+            #field
+            autofocus
+            rows="2"
+            maxlength="16000"
+            aria-label="Message"
+            placeholder="Écrivez un message…"
+            [readOnly]="!!current.pending()"
+            [value]="current.draft()"
+            (input)="thread().draft.set(field.value)"
+            (keydown)="onKeyDown($event)"
+          ></textarea>
+          @if (current.pending()) {
+            <button
+              class="stop"
+              aria-label="Arrêter la réponse"
+              title="Arrêter la réponse"
+              (click)="stop()"
+            >
+              <i icon="Square"></i>
+            </button>
+          } @else {
+            <button
+              class="discuss"
+              aria-label="Envoyer"
+              title="Envoyer"
+              [disabled]="
+                simulated() === null ||
+                !!current.pending() ||
+                !current.draft().trim()
+              "
+              (click)="send(); field.focus()"
+            >
+              <i icon="ArrowUp"></i>
+            </button>
+          }
+        </div>
+        <div class="row actions">
+          <span>{{
+            simulated() === false
+              ? "Contexte joint au message · 6 derniers échanges"
+              : "Maj + Entrée pour aller à la ligne"
+          }}</span>
+          <button
+            class="right"
+            (click)="reset()"
+            [disabled]="!!current.pending()"
+          >
+            Nouvelle discussion
+          </button>
+        </div>
+      }
+    </div>
+    @if (current.panel(); as panel) {
+      <studio-activity [run]="panel" (closePanel)="current.panel.set(null)" />
+    }
+  </div>
+</dialog>
